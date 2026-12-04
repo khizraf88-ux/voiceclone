@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/public/studio.html" },
+    { "source": "/clone-pro", "destination": "/public/studio.html" },
+    { "source": "/studio", "destination": "/public/studio.html" }
+  ]
+}

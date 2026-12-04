@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoiceAI Pro — Cloud Voice Cloner</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at top, #1e1b4b, #0f172a 60%); color: #f8fafc; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .card { width: 100%; max-width: 680px; background: rgba(30, 41, 59, 0.92); backdrop-filter: blur(12px); border: 1px solid #334155; border-radius: 20px; padding: 28px; box-shadow: 0 25px 60px rgba(0,0,0,0.5); }
+    .hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 24px; background: linear-gradient(90deg, #60a5fa, #c084fc); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .badge { font-size: 12px; padding: 5px 12px; border-radius: 999px; background: #0f172a; border: 1px solid #334155; color: #94a3b8; }
+    .badge.ok { border-color: #22c55e; color: #4ade80; }
+    .badge.err { border-color: #ef4444; color: #f87171; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin: 14px 0 6px; }
+    input[type=text], input[type=url], textarea, select, input[type=file] { width: 100%; background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; font-size: 14px; outline: none; }
+    input:focus, textarea:focus, select:focus { border-color: #60a5fa; }
+    textarea { min-height: 110px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .api-row { display: flex; gap: 8px; }
+    .api-row button { margin-top: 0; width: auto; padding: 0 16px; white-space: nowrap; background: #334155; }
+    button { width: 100%; margin-top: 20px; padding: 13px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #2563eb, #7c3aed); color: white; font-size: 15px; font-weight: 700; cursor: pointer; transition: opacity 0.2s; }
+    button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .out { margin-top: 20px; padding: 16px; background: #0f172a; border-radius: 12px; border: 1px solid #334155; display: none; }
+    audio { width: 100%; margin-top: 10px; }
+    .err-msg { color: #f87171; font-size: 13px; margin-top: 10px; }
+    .hint { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="hdr">
+      <h1>VoiceAI Pro — Cloud Cloner</h1>
+      <span id="statusBadge" class="badge">Engine: Not Connected</span>
+    </div>
+
+    <label>Colab GPU Endpoint URL (from Google Colab)</label>
+    <div class="api-row">
+      <input type="url" id="apiUrl" placeholder="https://xxxx-xxxx.trycloudflare.com" />
+      <button type="button" onclick="checkEngine()">Connect</button>
+    </div>
+    <div class="hint">Run <code>VoiceAI_Colab_GPU.ipynb</code> in Google Colab and paste the <code>trycloudflare.com</code> URL here.</div>
+
+    <div class="row">
+      <div>
+        <label>Voice Source</label>
+        <select id="presetSelect" onchange="toggleUpload()">
+          <option value="custom">Upload My Own Voice</option>
+          <option value="/public/presets/adam.wav">Preset: Adam (Male)</option>
+          <option value="/public/presets/alice.wav">Preset: Alice (Female)</option>
+          <option value="/public/presets/aria.wav">Preset: Aria (Female)</option>
+          <option value="/public/presets/bella.wav">Preset: Bella (Female)</option>
+          <option value="/public/presets/brian.wav">Preset: Brian (Male)</option>
+          <option value="/public/presets/daniel.wav">Preset: Daniel (Male)</option>
+        </select>
+      </div>
+      <div id="uploadWrap">
+        <label>Reference Audio (5–15s WAV/MP3/OGG)</label>
+        <input type="file" id="refAudio" accept="audio/*" />
+      </div>
+    </div>
+
+    <label>Script / Text to Speak</label>
+    <textarea id="text" placeholder="Type what you want the cloned voice to speak..."></textarea>
+
+    <div class="row">
+      <div>
+        <label>Language</label>
+        <select id="lang">
+          <option value="en">English</option>
+          <option value="hi">Urdu / Hindi</option>
+          <option value="ar">Arabic</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="tr">Turkish</option>
+        </select>
+      </div>
+      <div>
+        <label>Speed: <span id="spdVal">1.0</span>x</label>
+        <input type="range" id="speed" min="0.7" max="1.4" step="0.05" value="1.0" oninput="document.getElementById('spdVal').innerText=this.value" style="width:100%;margin-top:10px;" />
+      </div>
+    </div>
+
+    <button id="genBtn" onclick="generate()">Clone &amp; Generate Voice</button>
+    <div class="err-msg" id="err"></div>
+
+    <div class="out" id="out">
+      <strong>Cloned Voice Ready:</strong>
+      <audio id="player" controls></audio>
+      <a id="dl" download="cloned_voice.wav" style="display:inline-block;margin-top:10px;color:#60a5fa;font-size:13px;text-decoration:none;">Download WAV</a>
+    </div>
+  </div>
+
+  <script>
+    const apiInput = document.getElementById('apiUrl');
+    const badge = document.getElementById('statusBadge');
+    apiInput.value = localStorage.getItem('voiceai_colab_url') || '';
+    if (apiInput.value) checkEngine();
+
+    function toggleUpload() {
+      const isCustom = document.getElementById('presetSelect').value === 'custom';
+      document.getElementById('uploadWrap').style.opacity = isCustom ? '1' : '0.4';
+      document.getElementById('refAudio').disabled = !isCustom;
+    }
+
+    async function checkEngine() {
+      const url = apiInput.value.trim().replace(/\/+$/, '');
+      if (!url) return;
+      localStorage.setItem('voiceai_colab_url', url);
+      badge.className = 'badge'; badge.innerText = 'Checking...';
+      try {
+        const res = await fetch(url + '/health');
+        const data = await res.json();
+        if (data.status === 'online') {
+          badge.className = 'badge ok';
+          badge.innerText = 'Online (' + (data.device || 'GPU').toUpperCase() + ')';
+        } else throw new Error();
+      } catch {
+        badge.className = 'badge err';
+        badge.innerText = 'Offline / Invalid URL';
+      }
+    }
+
+    async function generate() {
+      const btn = document.getElementById('genBtn');
+      const err = document.getElementById('err');
+      const out = document.getElementById('out');
+      const baseUrl = apiInput.value.trim().replace(/\/+$/, '');
+      const text = document.getElementById('text').value.trim();
+      const preset = document.getElementById('presetSelect').value;
+      err.innerText = ''; out.style.display = 'none';
+
+      if (!baseUrl) { err.innerText = 'Please paste your Colab GPU Endpoint URL first.'; return; }
+      if (!text) { err.innerText = 'Please enter text to speak.'; return; }
+
+      btn.disabled = true; btn.innerText = 'Cloning Voice on GPU...';
+      try {
+        const fd = new FormData();
+        fd.append('text', text);
+        fd.append('language', document.getElementById('lang').value);
+        fd.append('speed', document.getElementById('speed').value);
+
+        if (preset === 'custom') {
+          const file = document.getElementById('refAudio').files[0];
+          if (file) fd.append('speaker_wav', file);
+        } else {
+          const pRes = await fetch(preset);
+          const blob = await pRes.blob();
+          fd.append('speaker_wav', blob, 'preset.wav');
+        }
+
+        const res = await fetch(baseUrl + '/generate', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'Generation failed');
+
+        document.getElementById('player').src = data.audio_url;
+        document.getElementById('dl').href = data.audio_url;
+        out.style.display = 'block';
+        document.getElementById('player').play();
+      } catch (e) {
+        err.innerText = 'Error: ' + e.message;
+      } finally {
+        btn.disabled = false; btn.innerText = 'Clone & Generate Voice';
+      }
+    }
+  </script>
+</body>
+</html>
